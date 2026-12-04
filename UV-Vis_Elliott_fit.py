@@ -15,10 +15,10 @@ default_sigma = 0.05
 default_scale_factor = 0.03
 parser = argparse.ArgumentParser(description="Input initial parameters for fit.")
 parser.add_argument("--Directory", nargs="?", type=str, default=None, help="Directory goes here, WITHOUT THE '' THINGIES!!")
-parser.add_argument("BandGap", nargs="?", type=float, default=default_EG, help="Band Gap (default: 2)")
-parser.add_argument("BindingEnergy", nargs="?", type=float, default=default_EB, help="Exciton Binding Energy (default: 0.01)")
-parser.add_argument("sigma", nargs="?", type=float, default=default_sigma, help="Smoothing factor (default: 1e-4)")
-parser.add_argument("scale_factor", nargs="?", type=float, default=default_scale_factor, help="Scale Factor (default: 5)")
+parser.add_argument("--BandGap", nargs="?", type=float, default=default_EG, help="Band Gap (default: 2)")
+parser.add_argument("--BindingEnergy", nargs="?", type=float, default=default_EB, help="Exciton Binding Energy (default: 0.01)")
+parser.add_argument("--sigma", nargs="?", type=float, default=default_sigma, help="Smoothing factor (default: 1e-4)")
+parser.add_argument("--scale_factor", nargs="?", type=float, default=default_scale_factor, help="Scale Factor (default: 5)")
 
 c0 = 299792458
 h = 6.62606957 * (10 ** -34)
