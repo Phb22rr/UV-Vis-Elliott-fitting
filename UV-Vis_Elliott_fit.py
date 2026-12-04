@@ -6,6 +6,19 @@ from scipy.optimize import curve_fit
 import matplotlib.pyplot as plt
 from scipy.special import erf
 import sys
+import argparse
+
+#stuff for the auto change of parameters
+default_EG = 1
+default_EB = 10 * 10 ** -3
+default_sigma = 0.05
+default_scale_factor = 0.03
+parser = argparse.ArgumentParser(description="Input initial parameters for fit.")
+parser.add_argument("--Directory", nargs="?", type=str, default=None, help="Directory goes here, WITHOUT THE '' THINGIES!!")
+parser.add_argument("BandGap", nargs="?", type=float, default=default_EG, help="Band Gap (default: 2)")
+parser.add_argument("BindingEnergy", nargs="?", type=float, default=default_EB, help="Exciton Binding Energy (default: 0.01)")
+parser.add_argument("sigma", nargs="?", type=float, default=default_sigma, help="Smoothing factor (default: 1e-4)")
+parser.add_argument("scale_factor", nargs="?", type=float, default=default_scale_factor, help="Scale Factor (default: 5)")
 
 c0 = 299792458
 h = 6.62606957 * (10 ** -34)
@@ -80,15 +93,63 @@ def general_bit(x, A, E_G, E_B, sigma):
   JDoS_term = JDoS * bit_pre_JDoS
   return first_bit * JDoS_term
 
+def questionable_choice(input_name, value):
+    if input_name == "A0":
+        default_value = default_scale_factor
+    elif input_name == "EG0":
+        default_value = default_EG
+    elif input_name == "sigma0":
+        default_value = default_sigma
+    elif input_name == "EB0":
+        default_value = default_EB
+    else:
+        print("Invalid input_name")
+
+    if value == default_value:
+        I_Dont_Know = input(f"Are you sure you want to run the default {input_name} of {default_value}? It probably won't fit. Input 'y' to continue or the new value.")
+
+        if I_Dont_Know != "y":
+            I_Dont_Know = float(I_Dont_Know)
+            print(f"Initial Parameter updated, data-type is {type(I_Dont_Know)}.")
+            return I_Dont_Know
+        else:
+            I_Dont_Know = None
+            return I_Dont_Know
+    else:
+        I_Dont_Know = None
+        return I_Dont_Know
+    
 dictionary = {}
 #directory = Path(f"D:\\University\\code\\UV-Vis Data\\Second_set")
 
-print("Insert the directory here(DO NOT INCLUDE "" AROUND YOUR PATH!!!!):")
-fhfhf = input()
+#if for some reason you never put the directory up there earlier:
+fhfhf = parser.parse_args().Directory
+if fhfhf == None:
+    fhfhf = input("Insert the directory here(DO NOT INCLUDE "" AROUND YOUR PATH!!!!):") #sorry about the bad name, I ran out of good name ideas
+directory = Path(fr"{fhfhf}")
+
+#initial fit guesses
+A0 = parser.parse_args().scale_factor
+#B0 = 13.0932
+EG0 = parser.parse_args().BandGap
+EB0 = parser.parse_args().BindingEnergy
+sigma0 = parser.parse_args().sigma
+
+updated_A0 = questionable_choice("A0", A0)
+if updated_A0 != None:
+    updated_A0 = A0
+updated_EG0 = questionable_choice("EG0", EG0)
+if updated_EG0 != None:
+    updated_EG0 = EG0
+updated_EB0 = questionable_choice("EB0", EB0)
+if updated_EB0 != None:
+    updated_EB0 = EB0
+updated_sigma0 = questionable_choice("sigma0", sigma0)
+if updated_sigma0 != None:
+    updated_sigma0 = sigma0
 
 #fr"X:\ramadan_group\FTIR Spectrometer\Data\Richard R\Third_samples"
 
-directory = Path(fr"{fhfhf}")
 naming_system = re.compile(fr"(.+).0.dpt")
 for file in directory.glob("*.0.dpt"):
     name = naming_system.match(file.name).group(1)
@@ -159,16 +220,16 @@ for key in dictionary.keys():
     y = y - ymin
 
     #initial guesses
-    A0 = 0.0348
+    A0 = A0
     #B0 = 13.0932
-    EG0 = 1.
-    EB0 = 10 * 10 ** -3
-    sigma0 = 0.05
+    EG0 = EG0
+    EB0 = EB0
+    sigma0 = sigma0
 
     p0 = [A0, EG0, EB0, sigma0]
-    #bounds = ([0, 0, 1.0, 0.001, 0.001], [np.inf, np.inf, 3.0, 1.0, 1.0])
+    bounds = ([0, 0, 0, 0.0000001], [10, 10, 1, 1.0])
 
-    params, covariance = curve_fit(Elliott, x, y, maxfev=100000, p0 = p0)#, bounds = bounds)
+    params, covariance = curve_fit(Elliott, x, y, maxfev=100000, p0 = p0, bounds = bounds)
 
     # Uncertainties (1σ standard deviations)
     #(A_err, E_G_err, E_B_err, test_err) = np.sqrt(np.diag(covariance))
@@ -193,7 +254,8 @@ for key in dictionary.keys():
     plt.plot(x, Elliott(x, *params), color="red", label="Elliott Fit")
     plt.plot(x, the_exiton_bit(x, A, E_G, E_B, sigma), label="Exciton part")
     plt.plot(x, general_bit(x, A, E_G, E_B, sigma), label="Continuos part")
-    plt.title(fr"FA$_{{0.83}}$Cs$_{{0.17}}$Pb(I$_{{0.6}}$Br$_{{0.4}}$)$_{3}$ (E$_g$ = {E_G:.3f} eV, E$_b$ = {E_B*1000:.1f} meV) {key}")
+    #FA$_{{0.83}}$Cs$_{{0.17}}$Pb(I$_{{0.6}}$Br$_{{0.4}}$)$_{3}$
+    plt.title(fr"{key}: (E$_g$ = {E_G:.3f} eV, E$_b$ = {E_B*1000:.1f} meV)")
     plt.xlabel("Photon Energy (eV)")
     plt.ylabel(f"Absorption (O.D) - {ymin} O.D.")
     plt.legend()
