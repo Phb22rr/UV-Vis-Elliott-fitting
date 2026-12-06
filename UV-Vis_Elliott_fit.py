@@ -13,12 +13,16 @@ default_EG = 1
 default_EB = 10 * 10 ** -3
 default_sigma = 0.05
 default_scale_factor = 0.03
+default_fit_range_min = 1.6
+default_fit_range_max = 2.0
 parser = argparse.ArgumentParser(description="Input initial parameters for fit.")
-parser.add_argument("--Directory", nargs="?", type=str, default=None, help="Directory goes here, WITHOUT THE '' THINGIES!!")
-parser.add_argument("--BandGap", nargs="?", type=float, default=default_EG, help="Band Gap (default: 2)")
-parser.add_argument("--BindingEnergy", nargs="?", type=float, default=default_EB, help="Exciton Binding Energy (default: 0.01)")
-parser.add_argument("--sigma", nargs="?", type=float, default=default_sigma, help="Smoothing factor (default: 1e-4)")
-parser.add_argument("--scale_factor", nargs="?", type=float, default=default_scale_factor, help="Scale Factor (default: 5)")
+parser.add_argument("--Directory", type=str, default=None, help="Directory Maybe try with or without the ''appostrophie thingies(that is not how you spell apostrophe)''")
+parser.add_argument("--BandGap", type=float, default=default_EG, help=f"Band Gap (default: {default_EG}eV)")
+parser.add_argument("--BindingEnergy", type=float, default=default_EB, help=f"Exciton Binding Energy (default: {default_EB})")
+parser.add_argument("--sigma", type=float, default=default_sigma, help=f"Smoothing factor (default: {default_sigma})")
+parser.add_argument("--scale_factor", type=float, default=default_scale_factor, help=f"Scale Factor (default: {default_scale_factor})")
+parser.add_argument("--FitRangeMin", type=float, default=default_fit_range_min, help=f"Elliott fit min starting point (default 1.6eV)")
+parser.add_argument("--FitRangeMax", type=float, default=default_fit_range_max, help=f"Elliott fit max end point (default 2.0eV)")
 
 c0 = 299792458
 h = 6.62606957 * (10 ** -34)
@@ -102,11 +106,15 @@ def questionable_choice(input_name, value):
         default_value = default_sigma
     elif input_name == "EB0":
         default_value = default_EB
+    elif input_name == "Fit_Range_Min":
+        default_value = default_fit_range_min
+    elif input_name == "Fit_Range_Max":
+        default_value = default_fit_range_max
     else:
         print("Invalid input_name")
 
     if value == default_value:
-        I_Dont_Know = input(f"Are you sure you want to run the default {input_name} of {default_value}? It probably won't fit. Input 'y' to continue or the new value.")
+        I_Dont_Know = input(f"Are you sure you want to run the default {input_name} of {default_value}? It probably won't fit. Input 'y' to continue or the new value:  ")
 
         if I_Dont_Know != "y":
             I_Dont_Know = float(I_Dont_Know)
@@ -134,19 +142,31 @@ A0 = parser.parse_args().scale_factor
 EG0 = parser.parse_args().BandGap
 EB0 = parser.parse_args().BindingEnergy
 sigma0 = parser.parse_args().sigma
+Range_min = parser.parse_args().FitRangeMin
+Range_max = parser.parse_args().FitRangeMax
+
+#Range_string = parser.parse_args().FitRange
+#Range_min = Range_string.split("->")[0].strip() # remove everything after the "-" in the item called "short_key"
+#Range_max = Range_string.split("->")[1].strip()
 
 updated_A0 = questionable_choice("A0", A0)
 if updated_A0 != None:
-    updated_A0 = A0
+    A0 = updated_A0
 updated_EG0 = questionable_choice("EG0", EG0)
 if updated_EG0 != None:
-    updated_EG0 = EG0
+    EG0 = updated_EG0
 updated_EB0 = questionable_choice("EB0", EB0)
 if updated_EB0 != None:
-    updated_EB0 = EB0
+    EB0 = updated_EB0
 updated_sigma0 = questionable_choice("sigma0", sigma0)
 if updated_sigma0 != None:
-    updated_sigma0 = sigma0
+    sigma0 = updated_sigma0
+updated_Range_min = questionable_choice("Fit_Range_Min", Range_min)
+if updated_Range_min != None:
+    Range_min = updated_Range_min
+updated_Range_max = questionable_choice("Fit_Range_Max", Range_max)
+if updated_Range_max != None:
+    Range_max = updated_Range_max
 
 #fr"X:\ramadan_group\FTIR Spectrometer\Data\Richard R\Third_samples"
 
@@ -209,7 +229,7 @@ for key in dictionary.keys():
     x = []
     y = []
     for index, val in enumerate(x_preCut):
-        if val < 2 and val > 1.6: #2 and 1.6
+        if val < Range_max and val > Range_min: #2 and 1.6
             x.append(val)
             y.append(y_preCut[index])
 
@@ -261,6 +281,7 @@ for key in dictionary.keys():
     plt.legend()
     plt.tick_params(axis='both' , direction='in', which='both')
 
+    plt.savefig(fr"Elliott fit {key}.jpeg")
     plt.savefig(fr"{fhfhf}\Elliott fit {key}.jpeg")
     plt.show()
 
@@ -279,14 +300,15 @@ for key in dictionary.keys():
     x = np.array(x)
     y = np.array(y)
 
-    ymin = np.min(y)
-    y = y - ymin
+    #ymin = np.min(y)
+    #y = y - ymin
 
     plt.plot(x, y, label=f"{key}")
 plt.xlabel("Energy (eV)")
 plt.ylabel("Absorbance (O.D.)")
-plt.legend()
+#plt.legend()
 plt.title("All Plots Combined")
+plt.savefig(fr"Combined Plots.jpeg")
 plt.savefig(fr"{fhfhf}\Combined Plots.jpeg")
 plt.show()
 
