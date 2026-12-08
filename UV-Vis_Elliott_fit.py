@@ -23,6 +23,7 @@ parser.add_argument("--sigma", type=float, default=default_sigma, help=f"Smoothi
 parser.add_argument("--scale_factor", type=float, default=default_scale_factor, help=f"Scale Factor (default: {default_scale_factor})")
 parser.add_argument("--FitRangeMin", type=float, default=default_fit_range_min, help=f"Elliott fit min starting point (default 1.6eV)")
 parser.add_argument("--FitRangeMax", type=float, default=default_fit_range_max, help=f"Elliott fit max end point (default 2.0eV)")
+parser.add_argument("--perovskite", type=str, default=None, help=f"Optional perovskite identifier. Default is None.")
 
 c0 = 299792458
 h = 6.62606957 * (10 ** -34)
@@ -145,6 +146,9 @@ sigma0 = parser.parse_args().sigma
 Range_min = parser.parse_args().FitRangeMin
 Range_max = parser.parse_args().FitRangeMax
 
+perovskite = parser.parse_args().perovskite
+#print(perovskite)
+
 #Range_string = parser.parse_args().FitRange
 #Range_min = Range_string.split("->")[0].strip() # remove everything after the "-" in the item called "short_key"
 #Range_max = Range_string.split("->")[1].strip()
@@ -182,11 +186,13 @@ for key, df in dictionary.items():
     # Direct unit conversion: E (eV) = h * c * wavenumber (in m^-1) / e
     wavenumber_m = df["wavenumber"].to_numpy() * 100.0
     x_eV = (h * c0 * wavenumber_m) / e
+    x_nm = (h * c0 / x_eV) * (10 ** 9)
     y_abs = df["absorption"].to_numpy()
     
     # Sort by energy ascending (wavenumbers are often saved high-to-low)
     sort_idx = np.argsort(x_eV)
     dictionary_plot[f"{key}_x"] = x_eV[sort_idx]
+    dictionary_plot[f"{key}_x_nm"] = x_nm[sort_idx]
     dictionary_plot[f"{key}_y"] = y_abs[sort_idx]
 #for key, df in dictionary.items():
 #    print(key)
@@ -207,6 +213,14 @@ for key, df in dictionary.items():
 #
 #    dictionary_plot.update({f"{key}_x": x_eV, f"{key}_y":np.array(y)})
 #print(dictionary_plot.keys())
+def EvToNm(eV):
+    eV = np.asarray(eV)
+    save_eV = np.where(eV <= 0, 1e-3, eV)
+    return (h * c0 / (save_eV * e)) * (10 ** 9)
+def NmToEv(nm):
+    nm = np.asarray(nm)
+    safe_nm = np.where(nm <= 0, 1e-3, nm)
+    return (h * c0/ (safe_nm * e)) * (10 ** 9)
 
 param_dict = {"key": [],
               "Bandgap": [],
@@ -222,18 +236,22 @@ for key in dictionary.keys():
     #print(dictionary_plot[f"{key}_y"])
 
     x_preCut = np.asarray(dictionary_plot[f"{key}_x"])
+    x_nm_preCut = np.asarray(dictionary_plot[f"{key}_x_nm"])
     y_preCut = np.asarray(dictionary_plot[f"{key}_y"])
 
     #print(x_preCut)
 
     x = []
+    x_nm_cut = []
     y = []
     for index, val in enumerate(x_preCut):
         if val < Range_max and val > Range_min: #2 and 1.6
             x.append(val)
+            x_nm_cut.append(x_nm_preCut[index])
             y.append(y_preCut[index])
 
     x = np.array(x)
+    x_nm_cut = np.array(x_nm_cut)
     y = np.array(y)
 
     ymin = np.min(y)
@@ -255,7 +273,7 @@ for key in dictionary.keys():
     #(A_err, E_G_err, E_B_err, test_err) = np.sqrt(np.diag(covariance))
     #A, E_G, E_B, test = params
     (A_err, E_G_err, E_B_err, sigma_err) = np.sqrt(np.diag(covariance))
-    A, E_G, E_B, sigma= params
+    A, E_G, E_B, sigma = params
 
     param_dict["key"].append(key)
     param_dict["Bandgap"].append(E_G)
@@ -269,48 +287,75 @@ for key in dictionary.keys():
 
     #print(*params)
 
-    plt.figure()
-    plt.scatter(x, y, s=10)
-    plt.plot(x, Elliott(x, *params), color="red", label="Elliott Fit")
-    plt.plot(x, the_exiton_bit(x, A, E_G, E_B, sigma), label="Exciton part")
-    plt.plot(x, general_bit(x, A, E_G, E_B, sigma), label="Continuos part")
+    fig, ax = plt.subplots()
+    #ax.figure()
+    ax.scatter(x, y, s=10)
+    ax.plot(x, Elliott(x, *params), color="red", label="Elliott Fit")
+    ax.plot(x, the_exiton_bit(x, A, E_G, E_B, sigma), label="Exciton part")
+    ax.plot(x, general_bit(x, A, E_G, E_B, sigma), label="Continuos part")
     #FA$_{{0.83}}$Cs$_{{0.17}}$Pb(I$_{{0.6}}$Br$_{{0.4}}$)$_{3}$
-    plt.title(fr"{key}: (E$_g$ = {E_G:.3f} eV, E$_b$ = {E_B*1000:.1f} meV)")
-    plt.xlabel("Photon Energy (eV)")
-    plt.ylabel(f"Absorption (O.D) - {ymin} O.D.")
-    plt.legend()
-    plt.tick_params(axis='both' , direction='in', which='both')
+    if perovskite is not None:
+        ax.set_title(fr"{perovskite}: (E$_g$ = {E_G:.3f} eV, E$_b$ = {E_B*1000:.1f} meV)")
+    else:
+        ax.set_title(fr"{key}: (E$_g$ = {E_G:.3f} eV, E$_b$ = {E_B*1000:.1f} meV)")
+    ax.set_xlabel("Photon Energy (eV)")
+    ax.set_ylabel(f"Absorption (O.D) - {ymin} O.D.")
+    ax.legend()
+    ax.tick_params(axis='both' , direction='in', which='both')
+    
+    secax = ax.secondary_xaxis('top', functions=(EvToNm, NmToEv))
+    secax.set_xlabel('Wavelength (nm)')
 
-    plt.savefig(fr"Elliott fit {key}.jpeg")
-    plt.savefig(fr"{fhfhf}\Elliott fit {key}.jpeg")
+    if perovskite is None:
+        fig.savefig(fr"Elliott fit {key}.jpeg")
+        fig.savefig(fr"{fhfhf}\Elliott fit {key}.jpeg")
+    else:
+        fig.savefig(fr"Elliott fit {key} {perovskite}.jpeg")
+        fig.savefig(fr"{fhfhf}\Elliott fit {key} {perovskite}.jpeg")
     plt.show()
 
 #print all plots on top of one another. 
+fig, ax = plt.subplots()
 for key in dictionary.keys():
     x_preCut = np.asarray(dictionary_plot[f"{key}_x"])
+    x_nm_preCut = np.asarray(dictionary_plot[f"{key}_x_nm"])
     y_preCut = np.asarray(dictionary_plot[f"{key}_y"])
 
+    #print(x_preCut)
+
     x = []
+    x_nm_cut = []
     y = []
     for index, val in enumerate(x_preCut):
-        if val < 2 and val > 1.6: #2 and 1.6
+        if val < Range_max and val > Range_min: #2 and 1.6
             x.append(val)
+            x_nm_cut.append(x_nm_preCut[index])
             y.append(y_preCut[index])
 
     x = np.array(x)
+    x_nm_cut = np.array(x_nm_cut)
     y = np.array(y)
 
     #ymin = np.min(y)
     #y = y - ymin
 
-    plt.plot(x, y, label=f"{key}")
-plt.xlabel("Energy (eV)")
-plt.ylabel("Absorbance (O.D.)")
+    ax.plot(x, y, label=f"{key}")
+ax.set_xlabel("Energy (eV)")
+ax.set_ylabel("Absorbance (O.D.)")
 #plt.legend()
-plt.title("All Plots Combined")
-plt.tick_params(axis='both' , direction='in', which='both')
-plt.savefig(fr"Combined Plots.jpeg")
-plt.savefig(fr"{fhfhf}\Combined Plots.jpeg")
+ax.tick_params(axis='both', direction='in', which='both')
+
+secax = ax.secondary_xaxis('top', functions=(EvToNm, NmToEv))
+secax.set_xlabel('Wavelength (nm)')
+
+if perovskite is None:
+    ax.set_title("All Plots Combined")
+    fig.savefig(fr"Combined Plots.jpeg")
+    fig.savefig(fr"{fhfhf}\Combined Plots.jpeg")
+else:
+    ax.set_title(fr"All Plots Combined {perovskite}")
+    fig.savefig(fr"Combined Plots {perovskite}.jpeg")
+    fig.savefig(fr"{fhfhf}\Combined Plots {perovskite}.jpeg")
 plt.show()
 
 #save the param data
