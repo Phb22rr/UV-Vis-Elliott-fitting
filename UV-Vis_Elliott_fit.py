@@ -174,12 +174,13 @@ if updated_Range_max != None:
 
 #fr"X:\ramadan_group\FTIR Spectrometer\Data\Richard R\Third_samples"
 
-naming_system = re.compile(fr"(.+).0.dpt")
-for file in directory.glob("*.0.dpt"):
+naming_system = re.compile(fr"(.+).(\d+).dpt")
+for file in directory.glob("*.*.dpt"):
     name = naming_system.match(file.name).group(1)
+    sample_measurement_number = naming_system.match(file.name).group(2)
     # Read tab-separated values directly with no header
     df = pd.read_csv(file, sep="\t", header=None, names=["wavenumber", "absorption"], dtype=float)
-    dictionary[name] = df
+    dictionary[f"{name}_{sample_measurement_number}"] = df
 
 dictionary_plot = {}
 for key, df in dictionary.items():
@@ -305,7 +306,7 @@ for key in dictionary.keys():
     
     secax = ax.secondary_xaxis('top', functions=(EvToNm, NmToEv))
     secax.set_xlabel('Wavelength (nm)')
-
+    fig.set_tight_layout(True)
     if perovskite is None:
         fig.savefig(fr"Elliott fit {key}.jpeg")
         fig.savefig(fr"{fhfhf}\Elliott fit {key}.jpeg")
@@ -327,7 +328,7 @@ for key in dictionary.keys():
     x_nm_cut = []
     y = []
     for index, val in enumerate(x_preCut):
-        if val < Range_max and val > Range_min: #2 and 1.6
+        if val < 10 and val > 0: #2 and 1.6
             x.append(val)
             x_nm_cut.append(x_nm_preCut[index])
             y.append(y_preCut[index])
@@ -350,10 +351,12 @@ secax.set_xlabel('Wavelength (nm)')
 
 if perovskite is None:
     ax.set_title("All Plots Combined")
+    fig.set_tight_layout(True)
     fig.savefig(fr"Combined Plots.jpeg")
     fig.savefig(fr"{fhfhf}\Combined Plots.jpeg")
 else:
     ax.set_title(fr"All Plots Combined {perovskite}")
+    fig.set_tight_layout(True)
     fig.savefig(fr"Combined Plots {perovskite}.jpeg")
     fig.savefig(fr"{fhfhf}\Combined Plots {perovskite}.jpeg")
 plt.show()
