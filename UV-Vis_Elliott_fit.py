@@ -7,96 +7,100 @@ import matplotlib.pyplot as plt
 from scipy.special import erf
 import sys
 import argparse
+import scipy
 
 #stuff for the auto change of parameters
 default_EG = 1
 default_EB = 10 * 10 ** -3
 default_sigma = 0.05
-default_scale_factor = 0.03
+#default_sigma_conv = 0.05
+default_scale_factor = 1
 default_fit_range_min = 1.6
 default_fit_range_max = 2.0
 parser = argparse.ArgumentParser(description="Input initial parameters for fit.")
 parser.add_argument("--Directory", type=str, default=None, help="Directory Maybe try with or without the ''appostrophie thingies(that is not how you spell apostrophe)''")
 parser.add_argument("--BandGap", type=float, default=default_EG, help=f"Band Gap (default: {default_EG}eV)")
 parser.add_argument("--BindingEnergy", type=float, default=default_EB, help=f"Exciton Binding Energy (default: {default_EB})")
-parser.add_argument("--sigma", type=float, default=default_sigma, help=f"Smoothing factor (default: {default_sigma})")
+parser.add_argument("--sigma", type=float, default=default_sigma, help=f"Smoothing factor for exciton only (default: {default_sigma})")
+parser.add_argument("--sigmaconv", type=float, default=default_sigma, help=f"Smoothing factor (default: {default_sigma})")
 parser.add_argument("--scale_factor", type=float, default=default_scale_factor, help=f"Scale Factor (default: {default_scale_factor})")
 parser.add_argument("--FitRangeMin", type=float, default=default_fit_range_min, help=f"Elliott fit min starting point (default 1.6eV)")
 parser.add_argument("--FitRangeMax", type=float, default=default_fit_range_max, help=f"Elliott fit max end point (default 2.0eV)")
 parser.add_argument("--perovskite", type=str, default=None, help=f"Optional perovskite identifier. Default is None.")
-
+#uv run D:\University\code\UV-Vis_Data\UV-Vis_Elliott_fit.py --Directory D:\University\code\UV-Vis_Data --BandGap 1.81 --BindingEnergy 0.02 --sigma 0.03 --sigmaconv 0.03 --perovskite 'FA0.83Cs0.17Pb(I0.6Br0.4)3'
 c0 = 299792458
 h = 6.62606957 * (10 ** -34)
 e = 1.602176565 * (10 ** -19)
 
-def Elliott(x, A, E_G, E_B, sigma):
-  # Exciton bit
-  first_bit = A / np.where(x == 0, np.inf, x)
+def exciton_bit(x, A, E_G, E_B, sigma):
+    #exciton_bit_ideal
+    first_bit = A/np.where(x == 0, np.inf, x)
 
-  whole_summation_term = np.zeros_like(x, dtype=float)
-  for n in range(1, 10):
-    # dirac delta function (Gaussian broadened)
-    prefactor = 1 / (np.sqrt(2 * np.pi * sigma**2))
-    centre = E_G - (E_B / (n**2))
-    exponential = np.exp(-((x - centre) ** 2) / (2 * sigma**2))
-    dirac_delta = prefactor * exponential
+    var = sigma**2
 
-    # other elliott equation inside of the summation
-    summation_bit_pre_dirac_delta = (4 * np.pi * (E_B ** (3 / 2))) / (n**3)
-    summation_term = summation_bit_pre_dirac_delta * dirac_delta
+    blank_list = np.zeros_like(x)
+    for n in np.linspace(1, 10, 10):
+        pre_dirac = 4*np.pi*(E_B**(3/2))/(n**3)
+        #failed attempt at pure dirac delta funciton
+        #dirac_delta_list = np.zeros_like(x)
+        #for index, val in enumerate(x):
+        #    if val != E_G - E_B/(n**2):
+        #        dirac_delta_list[index] = 0
+        #    elif val == E_G - E_B/(n**2):
+        #        dirac_delta_list[index] = np.inf
+        #if np.sum(dirac_delta_list) == 0:
+        dirac_delta = ((np.sqrt(2*np.pi*(var)))**(-1))*np.exp(-((x-(E_G-E_B/(n**2)))**2)/(2*var))
+        in_summation = pre_dirac*dirac_delta
 
-    whole_summation_term += summation_term
-  Exiton_bit = whole_summation_term * first_bit
+        blank_list += in_summation
+    unbroadened = first_bit * blank_list
+    return unbroadened
 
-  # General bit (uses same A so continuum cannot drop to zero independently)
-  delta = x - E_G
-
-  # Smoothly broaden the step at E_G using sigma instead of hard delta > 0 cutoff
-  broadened_step = 0.5 * (1.0 + erf(delta / (np.sqrt(2.0) * sigma)))
-  smooth_delta = np.sqrt(delta**2 + (0.5 * sigma) ** 2)
-
-  wierd_bit = 2 * np.pi * np.sqrt(E_B / smooth_delta)
-  bit_pre_JDoS = wierd_bit / (1 - np.exp(-wierd_bit))
-
-  # JDoS bit
-  JDoS = np.sqrt(smooth_delta) * broadened_step
-  JDoS_term = JDoS * bit_pre_JDoS
-
-  General_bit = first_bit * JDoS_term
-  return General_bit + Exiton_bit
-
-def the_exiton_bit(x, A, E_G, E_B, sigma):
+def general_bit(x, A, E_G, E_B):
     first_bit = A/ np.where(x == 0, np.inf, x)
+    #first_bit = A
 
-    whole_summation_term = np.zeros_like(x, dtype=float)
-    for n in range(1, 10):
-        #dirac delta funciton
-        prefactor = 1/(np.sqrt(2*np.pi*sigma**2))
-        centre = E_G - (E_B/(n**2))
-        exponential = np.exp(-((x-centre)**2)/(2*sigma**2))
-        dirac_delta = prefactor * exponential
+    #delta = np.maximum(x - E_G, 1e-6)
+    delta = x-E_G
+    bit_pre_JDoS = np.zeros_like(x)
+    safe = delta > 0
+    wierd_bit = 2*np.pi * np.sqrt(E_B/delta)
+    wierd_bit = 2 * np.pi * np.sqrt(E_B/(delta[safe]))
+    bit_pre_JDoS[safe] = wierd_bit / (1-np.exp(-wierd_bit))
 
-        #other elliot equation inside of the sumamtion
-        summation_bit_pre_dirac_delta = (4* np.pi * (E_B**(3/2)))/(n**3)
-        summation_term = summation_bit_pre_dirac_delta * dirac_delta
+    #JDoS bit
+    JDoS = np.zeros_like(x)
+    JDoS[safe] = np.sqrt(delta[safe])
+    JDoS_term = JDoS * bit_pre_JDoS
+    #JDoS_term = JDoS * bit_pre_JDoS/(1-test*(x-E_G))
+    return first_bit * JDoS_term
 
-        whole_summation_term += summation_term
-    return whole_summation_term * first_bit
+def Elliott(x, A, E_G, E_B, sigma, exciton_bit=exciton_bit, general_bit=general_bit):
+    alpha_e = exciton_bit(x, A, E_G, E_B, sigma)
+    alpha_c = general_bit(x, A, E_G, E_B)
 
+    return alpha_e + alpha_c
 
-def general_bit(x, A, E_G, E_B, sigma):
-  first_bit = A / np.where(x == 0, np.inf, x)
-  delta = x - E_G
+def convolution(x, A, E_G, E_B, sigma, sigma_convolve, Elliott_func=Elliott):
+    Elliott_101 = Elliott_func(x, A=A, E_G=E_G, E_B=E_B, sigma=sigma)
+    #dx = x[1]-x[0]
+    #convolved = scipy.signal.convolve(Elliott_101, normal_dist, mode="same") * dx
+    #plt.plot(x, convolved, label="Convolved")
+    #plt.xlim(1.5, 2)
+    #plt.ylim(0, np.max(convolved))
+    #plt.legend()
+    #plt.show()
 
-  broadened_step = 0.5 * (1.0 + erf(delta / (np.sqrt(2.0) * sigma)))
-  smooth_delta = np.sqrt(delta**2 + (0.5 * sigma) ** 2)
+    #make x-range to properly convolve every time. 
+    x_new = np.linspace(-10, 10, 20000)
+    dx = x_new[1] - x_new[0]
+    normal_dist_newX = normal_dist = ((np.sqrt(2*np.pi*(sigma_convolve**2)))**(-1))*np.exp((-(x_new)**2)/(2*(sigma_convolve**2)))
+    Elliott_101_interp = np.interp(x=x_new, xp=x, fp=Elliott_101)
+    new_x_convol = scipy.signal.convolve(Elliott_101_interp, normal_dist_newX, mode="same")*dx
 
-  wierd_bit = 2 * np.pi * np.sqrt(E_B / smooth_delta)
-  bit_pre_JDoS = wierd_bit / (1 - np.exp(-wierd_bit))
-
-  JDoS = np.sqrt(smooth_delta) * broadened_step
-  JDoS_term = JDoS * bit_pre_JDoS
-  return first_bit * JDoS_term
+    #put back onto old x values:
+    convolved = np.interp(x=x, xp=x_new, fp=new_x_convol)
+    return convolved 
 
 def questionable_choice(input_name, value):
     if input_name == "A0":
@@ -104,6 +108,8 @@ def questionable_choice(input_name, value):
     elif input_name == "EG0":
         default_value = default_EG
     elif input_name == "sigma0":
+        default_value = default_sigma
+    elif input_name == "sigma_conv0":
         default_value = default_sigma
     elif input_name == "EB0":
         default_value = default_EB
@@ -143,6 +149,7 @@ A0 = parser.parse_args().scale_factor
 EG0 = parser.parse_args().BandGap
 EB0 = parser.parse_args().BindingEnergy
 sigma0 = parser.parse_args().sigma
+sigma_conv0 = parser.parse_args().sigmaconv
 Range_min = parser.parse_args().FitRangeMin
 Range_max = parser.parse_args().FitRangeMax
 
@@ -165,6 +172,9 @@ if updated_EB0 != None:
 updated_sigma0 = questionable_choice("sigma0", sigma0)
 if updated_sigma0 != None:
     sigma0 = updated_sigma0
+updated_sigma_conv0 = questionable_choice("sigma_conv0", sigma_conv0)
+if updated_sigma_conv0 != None:
+    sigma_conv0 = updated_sigma_conv0
 updated_Range_min = questionable_choice("Fit_Range_Min", Range_min)
 if updated_Range_min != None:
     Range_min = updated_Range_min
@@ -228,8 +238,10 @@ param_dict = {"key": [],
               "Bandgap Error": [],
               "Binding Energy": [],
               "Binding Energy Error": [],
-              "Sigma": [],
-              "Sigma Error": [],
+              "SigmaEx": [],
+              "SigmaEx Error": [],
+              "SigmaConv": [],
+              "SigmaConv Error": [],
               "Scale Factor": [],
               "Scale Factor Error": []}
 for key in dictionary.keys():
@@ -264,25 +276,28 @@ for key in dictionary.keys():
     EG0 = EG0
     EB0 = EB0
     sigma0 = sigma0
+    sigma_conv0 = sigma_conv0
 
-    p0 = [A0, EG0, EB0, sigma0]
-    bounds = ([0, 0, 0, 0.0000001], [10, 10, 1, 1.0])
+    p0 = [A0, EG0, EB0, sigma0, sigma_conv0]
+    bounds = ([0, 0, 0, 0.0000001, 0.0000001], [10, 10, 1, 1.0, 1.0])
 
-    params, covariance = curve_fit(Elliott, x, y, maxfev=100000, p0 = p0, bounds = bounds)
+    params, covariance = curve_fit(convolution, x, y, maxfev=100000, p0 = p0, bounds = bounds)
 
     # Uncertainties (1σ standard deviations)
     #(A_err, E_G_err, E_B_err, test_err) = np.sqrt(np.diag(covariance))
     #A, E_G, E_B, test = params
-    (A_err, E_G_err, E_B_err, sigma_err) = np.sqrt(np.diag(covariance))
-    A, E_G, E_B, sigma = params
+    (A_err, E_G_err, E_B_err, sigma_err, sigma_conv_err) = np.sqrt(np.diag(covariance))
+    A, E_G, E_B, sigma, sigma_conv = params
 
     param_dict["key"].append(key)
     param_dict["Bandgap"].append(E_G)
     param_dict["Bandgap Error"].append(E_G_err)
     param_dict["Binding Energy"].append(E_B)
     param_dict["Binding Energy Error"].append(E_B_err)
-    param_dict["Sigma"].append(sigma)
-    param_dict["Sigma Error"].append(sigma_err)
+    param_dict["SigmaEx"].append(sigma)
+    param_dict["SigmaEx Error"].append(sigma_err)
+    param_dict["SigmaConv"].append(sigma_conv)
+    param_dict["SigmaConv Error"].append(sigma_conv_err)
     param_dict["Scale Factor"].append(A)
     param_dict["Scale Factor Error"].append(A_err)
 
@@ -290,10 +305,10 @@ for key in dictionary.keys():
 
     fig, ax = plt.subplots()
     #ax.figure()
-    ax.scatter(x, y, s=10)
-    ax.plot(x, Elliott(x, *params), color="red", label="Elliott Fit")
-    ax.plot(x, the_exiton_bit(x, A, E_G, E_B, sigma), label="Exciton part")
-    ax.plot(x, general_bit(x, A, E_G, E_B, sigma), label="Continuos part")
+    ax.scatter(x, y, s=2, label="Data")
+    ax.plot(x, convolution(x, *params), color="red", label="Elliott Fit")
+    ax.plot(x, exciton_bit(x, A, E_G, E_B, sigma), label="Exciton part")
+    ax.plot(x, general_bit(x, A, E_G, E_B), label="Continuos part")
     #FA$_{{0.83}}$Cs$_{{0.17}}$Pb(I$_{{0.6}}$Br$_{{0.4}}$)$_{3}$
     if perovskite is not None:
         ax.set_title(fr"{perovskite}: (E$_g$ = {E_G:.3f} eV, E$_b$ = {E_B*1000:.1f} meV)")
@@ -343,11 +358,12 @@ for key in dictionary.keys():
     ax.plot(x, y, label=f"{key}")
 ax.set_xlabel("Energy (eV)")
 ax.set_ylabel("Absorbance (O.D.)")
-#plt.legend()
 ax.tick_params(axis='both', direction='in', which='both')
+#plt.legend()
 
 secax = ax.secondary_xaxis('top', functions=(EvToNm, NmToEv))
 secax.set_xlabel('Wavelength (nm)')
+secax.tick_params(axis="both", direction="in", which="both")
 
 if perovskite is None:
     ax.set_title("All Plots Combined")
